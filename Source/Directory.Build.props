@@ -1,0 +1,4 @@
+<!-- ResearchLoops mod 的 IDE 配置入口：导入共享 props。仅 IDE 用，不参与真实编译。 -->
+<Project>
+  <Import Project="D:\AI\proiect\Rimworld\RimWorld.IDE.props" />
+</Project>

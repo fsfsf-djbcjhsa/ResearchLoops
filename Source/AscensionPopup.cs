@@ -1,22 +1,11 @@
+// 飞升完成信件。
+
 using System.Collections.Generic;
 using RimWorld;
 using Verse;
 
 namespace LocalMods.ResearchLoops
 {
-    /// <summary>
-    /// 飞升研究完成时弹出的特殊文本信件。
-    ///
-    /// 正文直接搬群星（Stellaris）官方完成事件的中文本地化文本：
-    ///   设计进化 → bio.20（基因飞升）、血肉苦弱 → cyber.21（赛博飞升）、
-    ///   合成进化 → synth.4（合成飞升）、心胜于物 → shroud.2800（灵能飞升）。
-    /// 灵能那条清掉了群星专有的动态 token（[出神状态]/[感知]/§H虚境§! 高亮标记/
-    /// 按守护者动态追加的段落），其余逐字保留官方译文。
-    ///
-    /// 标题与正文都走 Localization.T 跟随游戏语言切换（2026-10-25 用户「把四个飞升也加入英文版」
-    /// 推翻早前「飞升保留中文」，标题改为双语）。只有四条飞升在这张表里——那些"归零某条链系数"的
-    /// 嵌套危险科技完成时不弹（查不到 defName 静默返回）。
-    /// </summary>
     public static class AscensionPopup
     {
         private struct PopupText
@@ -85,9 +74,6 @@ namespace LocalMods.ResearchLoops
             },
         };
 
-        /// <summary>
-        /// 飞升研究完成时调用。非四条飞升（如嵌套归零科技）静默跳过。
-        /// </summary>
         public static void Show(ResearchProjectDef proj)
         {
             if (proj == null) return;
@@ -95,12 +81,9 @@ namespace LocalMods.ResearchLoops
             PopupText text;
             if (!Texts.TryGetValue(proj.defName, out text)) return;
 
-            // 自定义信件 def 缺失时回退原版 PositiveEvent，绝不因为缺 def 崩在这里。
             LetterDef def = DefDatabase<LetterDef>.GetNamed("RL_AscensionComplete", false)
                             ?? LetterDefOf.PositiveEvent;
 
-            // playSound: false —— 飞升 sting 已在同一时刻由 ResearchLoopsSounds 播放，
-            // 关掉信件自身的到达音，避免两声叠在一起。标题（2026-10-25 起）与正文都随语言切换。
             Find.LetterStack.ReceiveLetter(
                 Localization.T(text.TitleZh, text.TitleEn),
                 Localization.T(text.BodyZh, text.BodyEn),

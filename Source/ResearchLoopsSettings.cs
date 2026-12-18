@@ -1,3 +1,5 @@
+// 设置与预设。
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -8,60 +10,35 @@ using Verse;
 
 namespace LocalMods.ResearchLoops
 {
-    /// <summary>
-    /// Player-facing global multipliers for every loop chain.
-    ///
-    /// Borrowed (in reduced form) from the Rico 「循环科技 - Repeatable Research」 settings card:
-    /// two sliders and a preset manager, no per-loop tuning. The per-loop sliders Rico ships
-    /// (29 entries x 4 fields) exist because his loops are one-off mod extensions; ours are
-    /// authored data with a verifier pinned on the authored numbers, so a global multiplier
-    /// covers the same player need ("make it faster / cheaper") without inventing a second
-    /// place where the per-loop rates can drift.
-    ///
-    /// Skill loops are deliberately NOT scaled: one completed level is exactly +1 skill level
-    /// (user directive), and a fractional multiplier would either break that contract or need
-    /// rounding rules nobody asked for.
-    ///
-    /// Both scales are persisted by vanilla ModSettings plumbing and applied instantly —
-    /// <see cref="ResearchLoopsConfig.NotifyChanged"/> re-projects every loop def and buff,
-    /// so no restart is needed (the RSU:R mod's "all changes require a game restart" is the
-    /// opposite of what we do here).
-    /// </summary>
     public class ResearchLoopsSettings : ModSettings
     {
-        /// <summary>
-        /// Effect multiplier bounds. Linear on the EFFECT (0.5 = half, 2 = double), not on the
-        /// per-level rate: on a compounding curve the rate form is exponential, and 5x turned the
-        /// 50-level x0.077 incoming-damage factor into x0.0000006 — in-game report: 「拉满之后
-        /// 承伤系数能到 0」. Bounds live in LoopMath so the verifier can compile and assert them.
-        /// </summary>
         public const float BonusScaleMin = LoopMath.EffectScaleMin;
         public const float BonusScaleMax = LoopMath.EffectScaleMax;
 
         public const float CostScaleMin = 0.1f;
         public const float CostScaleMax = 10f;
 
-        /// <summary>Sound-volume multiplier bounds. 0 = muted, 1 = authored ogg volume, up to 2x boost.</summary>
         public const float SoundVolumeMin = 0f;
         public const float SoundVolumeMax = 2f;
 
-        /// <summary>Multiplier on every loop's effect, applied linearly (1 = authored values).</summary>
         public float bonusScale = 1f;
 
-        /// <summary>Multiplier on every loop level's research cost. 1 = authored values.</summary>
         public float costScale = 1f;
 
-        /// <summary>
-        /// When true, every generated loop research requires a Hi-Tech Research Bench to be built
-        /// before it can be researched (ResearchProjectDef.requiredResearchBuilding = HiTechResearchBench).
-        /// A load-time gate: the defs are generated once when the game starts, so toggling this option
-        /// takes effect after a restart — like any other def edit. Default false keeps the current
-        /// behaviour (loops gate only on their research prerequisite, e.g. MultiAnalyzer).
-        /// </summary>
         public bool requireHiTechBench = false;
 
-        /// <summary>Multiplier on every ResearchLoops sound sting. 1 = authored volume, 0 = muted.</summary>
+        public bool capSkillLevelAt20 = false;
+
+        public bool keepRestAfterAscension = false;
+        public bool keepJoyAfterAscension = false;
+        public bool keepFoodAfterAscension = false;
+
+        public bool ascensionEffectsEnabled = true;
+        public bool loopEffectsEnabled = true;
+
         public float soundVolume = 1f;
+
+        public bool compactResearchPage = true;
 
         public override void ExposeData()
         {
@@ -69,14 +46,18 @@ namespace LocalMods.ResearchLoops
             Scribe_Values.Look(ref bonusScale, "bonusScale", 1f);
             Scribe_Values.Look(ref costScale, "costScale", 1f);
             Scribe_Values.Look(ref requireHiTechBench, "requireHiTechBench", false);
+            Scribe_Values.Look(ref capSkillLevelAt20, "capSkillLevelAt20", false);
+            Scribe_Values.Look(ref keepRestAfterAscension, "keepRestAfterAscension", false);
+            Scribe_Values.Look(ref keepJoyAfterAscension, "keepJoyAfterAscension", false);
+            Scribe_Values.Look(ref keepFoodAfterAscension, "keepFoodAfterAscension", false);
+            Scribe_Values.Look(ref ascensionEffectsEnabled, "ascensionEffectsEnabled", true);
+            Scribe_Values.Look(ref loopEffectsEnabled, "loopEffectsEnabled", true);
             Scribe_Values.Look(ref soundVolume, "soundVolume", 1f);
-            // Runs in every Scribe mode on purpose: sanitizing is idempotent, and a config file
-            // hand-edited to NaN/Infinity (or a corrupted read) must not poison every
-            // Factor()/LevelCost() call afterwards.
+            Scribe_Values.Look(ref compactResearchPage, "compactResearchPage", true);
+
             Sanitize();
         }
 
-        /// <summary>Clamps both scales into their authored ranges; NaN/Infinity falls back to 1.</summary>
         public void Sanitize()
         {
             bonusScale = ClampScale(bonusScale, BonusScaleMin, BonusScaleMax);
@@ -89,10 +70,16 @@ namespace LocalMods.ResearchLoops
             bonusScale = 1f;
             costScale = 1f;
             requireHiTechBench = false;
+            capSkillLevelAt20 = false;
+            keepRestAfterAscension = false;
+            keepJoyAfterAscension = false;
+            keepFoodAfterAscension = false;
+            ascensionEffectsEnabled = true;
+            loopEffectsEnabled = true;
             soundVolume = 1f;
+            compactResearchPage = true;
         }
 
-        /// <summary>Sets both scales at once (preset apply) with the same sanitizing.</summary>
         public void SetScales(float bonus, float cost)
         {
             bonusScale = bonus;
@@ -109,16 +96,6 @@ namespace LocalMods.ResearchLoops
         }
     }
 
-    /// <summary>
-    /// Named snapshots of the two scales, stored as hand-rolled flat JSON under the game's
-    /// Config folder.
-    ///
-    /// Why hand-rolled (Rico's lesson, documented in his own source): System.Text.Json and
-    /// JsonUtility are both unusable here — JsonUtility recursed into a UnityStubs crash on the
-    /// 1.7 preview, and System.Text.Json is not referenced by the game. A flat one-object-per-
-    /// line format needs no dependency at all, greps fine, and survives a truncated file (any
-    /// unreadable line is skipped, the rest loads).
-    /// </summary>
     public static class ResearchLoopsPresets
     {
         public const string FileName = "ResearchLoops_Presets.json";
@@ -168,7 +145,6 @@ namespace LocalMods.ResearchLoops
             return result;
         }
 
-        /// <summary>Inserts or replaces the preset with this name. False when the file could not be written.</summary>
         public static bool Save(string name, float bonusScale, float costScale)
         {
             string clean = SanitizeName(name);
@@ -203,7 +179,6 @@ namespace LocalMods.ResearchLoops
             return WriteAll(presets);
         }
 
-        /// <summary>Strips characters that would break the flat JSON, caps the length, never returns empty.</summary>
         public static string SanitizeName(string name)
         {
             if (string.IsNullOrEmpty(name)) return Localization.T("未命名", "Unnamed");
@@ -337,18 +312,12 @@ namespace LocalMods.ResearchLoops
         }
     }
 
-    /// <summary>
-    /// The single bridge between the settings file and the running game. Every runtime consumer
-    /// (the plan's costs, the buff stage, the two patch chains) reads the scales from here, so
-    /// there is exactly one place where "what are the current multipliers" is answered.
-    ///
-    /// Null-safe: before the mod's settings exist (or after they are torn down) the scales read
-    /// as 1, i.e. the authored values. The getters avoid lambdas and allocations because
-    /// Patch_FoodFall runs inside pawn AI ticks.
-    /// </summary>
     public static class ResearchLoopsConfig
     {
-        /// <summary>Global effect multiplier; 1 when settings are unavailable or corrupted.</summary>
+        public const string RestFallLoop = "RL_RestFall";
+        public const string JoyFallLoop = "RL_JoyFall";
+        public const string FoodFallLoop = "RL_FoodFall";
+
         public static float BonusScale
         {
             get
@@ -358,7 +327,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>Global cost multiplier; 1 when settings are unavailable or corrupted.</summary>
         public static float CostScale
         {
             get
@@ -368,10 +336,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// True when loop research should require a Hi-Tech Research Bench (requiredResearchBuilding).
-        /// Read by the def generator at load time; null-safe (false when settings are unavailable).
-        /// </summary>
         public static bool RequireHiTechBench
         {
             get
@@ -381,11 +345,43 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// Multiplier applied to every ResearchLoops sound sting (SoundInfo.volumeFactor).
-        /// Read live at play time, so a slider change is instant; null-safe (1 when settings are
-        /// unavailable). 0 mutes, 1 = authored ogg volume.
-        /// </summary>
+        public static bool CapSkillLevelAt20
+        {
+            get
+            {
+                ResearchLoopsSettings settings = Mod_ResearchLoops.Settings;
+                return settings != null && settings.capSkillLevelAt20;
+            }
+        }
+
+        public static bool NeedFallRestored(string loopDefName)
+        {
+            ResearchLoopsSettings settings = Mod_ResearchLoops.Settings;
+            if (settings == null || string.IsNullOrEmpty(loopDefName)) return false;
+            if (loopDefName == RestFallLoop) return settings.keepRestAfterAscension;
+            if (loopDefName == JoyFallLoop) return settings.keepJoyAfterAscension;
+            if (loopDefName == FoodFallLoop) return settings.keepFoodAfterAscension;
+            return false;
+        }
+
+        public static bool AscensionEffectsEnabled
+        {
+            get
+            {
+                ResearchLoopsSettings settings = Mod_ResearchLoops.Settings;
+                return settings == null || settings.ascensionEffectsEnabled;
+            }
+        }
+
+        public static bool LoopEffectsEnabled
+        {
+            get
+            {
+                ResearchLoopsSettings settings = Mod_ResearchLoops.Settings;
+                return settings == null || settings.loopEffectsEnabled;
+            }
+        }
+
         public static float SoundVolume
         {
             get
@@ -395,16 +391,15 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// REMOVED 2026-10-23 (user directive 「默认名称改为直接效果，删除群星风格的那些命名」):
-        /// the useConciseLabels toggle and the conceptName it switched away from are both gone.
-        /// ResearchLoopPlan.Label now always renders the loop's authored effect name.
-        /// </summary>
+        public static bool CompactResearchPage
+        {
+            get
+            {
+                ResearchLoopsSettings settings = Mod_ResearchLoops.Settings;
+                return settings != null && settings.compactResearchPage;
+            }
+        }
 
-        /// <summary>
-        /// Persists the settings file and re-projects every loop def and buff so a slider or a
-        /// preset takes effect immediately, mid-game, without a restart.
-        /// </summary>
         public static void NotifyChanged()
         {
             ResearchLoopsSettings settings = Mod_ResearchLoops.Settings;
@@ -415,16 +410,6 @@ namespace LocalMods.ResearchLoops
         }
     }
 
-    /// <summary>
-    /// Preset manager: a name field, a save button, and one apply/delete pair per preset.
-    ///
-    /// Self-written instead of showing a text-entry dialog because this RimWorld build has no
-    /// Dialog_TextEntry (verified against 1.6.4871 with Mono.Cecil): the name field is a plain
-    /// Widgets.TextField, which is also what Rico's mod does for the same reason.
-    ///
-    /// Buttons delete directly (delete asks for confirmation inline) — no other modal dialog is
-    /// stacked, so a click can never be swallowed by this window's input absorption.
-    /// </summary>
     public class Dialog_ManagePresets : Window
     {
         private const float RowHeight = 28f;

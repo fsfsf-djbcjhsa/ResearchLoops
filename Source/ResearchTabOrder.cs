@@ -1,3 +1,5 @@
+// 研究页标签排序。
+
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -7,23 +9,6 @@ using Verse;
 
 namespace LocalMods.ResearchLoops
 {
-    /// <summary>
-    /// Pins this mod's research page to the second slot of the tab strip.
-    ///
-    /// 2026-11-01 (user report "顶部根本没有「循环科技」页签", while the log said "29 loop defs in tab
-    /// ResearchLoops"). Read from the decompiled 1.6 UI, not guessed:
-    ///   - MainTabWindow_Research.PostOpen builds one button per
-    ///     DefDatabase&lt;ResearchTabDef&gt;.AllDefs entry, in def order;
-    ///   - TabDrawer.DrawTabsOverflow then splits that list into ceil(count * 100 / width) rows and
-    ///     draws every one of them — it hides nothing, but it never reorders either.
-    /// A 400-mod list carries 33 research tabs, so the page landed in row two or three, its label
-    /// truncated to fit a 100-200px button, and it read as "the tab does not exist". There is no
-    /// XML field for tab order, so this list is the only lever.
-    ///
-    /// ZERO cost for normal users: when the page already sits in the first two slots the list is
-    /// left alone. The one-time log line exists so the next report of this can be answered from
-    /// Player.log instead of a screenshot — it states the tab count and where the page was found.
-    /// </summary>
     [HarmonyPatch(typeof(MainTabWindow_Research), "PostOpen")]
     public static class Patch_ResearchTabOrder
     {
@@ -73,8 +58,6 @@ namespace LocalMods.ResearchLoops
                             " on this save.");
             }
 
-            // Slot 0 is the vanilla Main page; putting ours next to it keeps it in the first row no
-            // matter how many tabs other mods add.
             if (index <= 1) return;
 
             object record = tabs[index];
@@ -82,10 +65,6 @@ namespace LocalMods.ResearchLoops
             tabs.Insert(1, record);
         }
 
-        /// <summary>
-        /// The record type is private (MainTabWindow_Research.ResearchTabRecord), so its def is read
-        /// by reflection. That also keeps this patch compiling against the public API only.
-        /// </summary>
         private static string DefNameOf(object record)
         {
             if (record == null) return null;

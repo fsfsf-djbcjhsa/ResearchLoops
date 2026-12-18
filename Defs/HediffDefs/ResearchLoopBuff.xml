@@ -1,15 +1,5 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Defs>
-
-  <!--
-    The one buff every buff-delivered loop rides (DESIGN §15). Modeled on RimSkyBlock's
-    empire bonus (RSB_Hediff_EmpireEffects): gold label, custom hediffClass, a single visible
-    stage, no comps. The stage's stat offsets/factors are built at runtime from the colony's
-    researched levels by Hediff_ResearchLoop.CurStage, and the same class renders the
-    per-chain breakdown in TipStringExtra.
-
-    2026-11-06: added <description> — RimWorld 1.7 rejects a HediffDef without one.
-  -->
   <HediffDef>
     <defName>RL_Hediff_TechCycle</defName>
     <label>循环科技</label>
@@ -24,5 +14,4 @@
       </li>
     </stages>
   </HediffDef>
-
 </Defs>

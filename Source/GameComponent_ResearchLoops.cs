@@ -1,57 +1,35 @@
+// 循环等级存档。
+
 using System.Collections.Generic;
+using RimWorld;
 using Verse;
 
 namespace LocalMods.ResearchLoops
 {
-    /// <summary>
-    /// The single source of truth for how many times each research loop has been completed.
-    /// Auto-instantiated by RimWorld because it is a GameComponent; persisted via IExposable.
-    ///
-    /// Keyed by loop defName STRING, not by def: the counter must survive def lookups that
-    /// are not possible at patch time, and the old def-keyed dictionary needed a
-    /// DefDatabase round-trip on every stat query. defNames are stable authored ids.
-    ///
-    /// Hot path: the buff hediff's dynamic stage caches per version, so GetLevel is cheap on
-    /// every stat evaluation; the version counter below is what invalidates those caches.
-    /// <see cref="Current"/> caches the component and only re-resolves when the Game instance
-    /// changes (new game / load).
-    ///
-    /// This component also owns restoring def state: the loop defs' baseCost/label/description
-    /// reflect the counter, and defs are static per process, so they are re-projected here on
-    /// game load and on new game (otherwise a loop def levelled up in one save would keep that
-    /// level in the next save).
-    /// </summary>
     public class GameComponent_ResearchLoops : GameComponent
     {
         private Dictionary<string, int> counts = new Dictionary<string, int>();
 
-        /// <summary>
-        /// Per-skill bonus levels, pre-summed from <see cref="counts"/> and the template data.
-        /// Patch_SkillLevel runs inside SkillRecord.GetLevel, which every stat evaluation touches,
-        /// so the sum must not be recomputed per call: it is built once and dropped whenever a
-        /// level is completed or the game state is (re)loaded.
-        /// </summary>
         private Dictionary<string, int> skillBonus;
 
         private static Game cachedGame;
         private static GameComponent_ResearchLoops cachedComponent;
 
-        /// <summary>
-        /// Bumped on every level completion and on every game (re)load. The buff hediff's dynamic
-        /// stage caches against this number, so a completed level invalidates every pawn's buff
-        /// without touching the pawns themselves (DESIGN §15).
-        /// </summary>
         public int BuffVersion { get; private set; }
 
-        /// <summary>
-        /// Per-pawn/skill base passion snapshot for the passion loop (key = "pawnID:skillDefName",
-        /// value = raw RimWorld.Passion ordinal, which under VSE is the PassionDef.index). Captured
-        /// the first time a pawn is affected and restored on revert, so the passion bonus is fully
-        /// reversible and survives load. See <see cref="ResearchLoopPassion"/>.
-        /// </summary>
+        private Dictionary<string, string> passionBaseIds;
         private Dictionary<string, int> passionBase;
+        private bool geneCleanupDone;
 
-        /// <summary>BuffVersion of the running game, 0 before a game exists.</summary>
+        public bool HasPassionBases
+        {
+            get
+            {
+                return (passionBaseIds != null && passionBaseIds.Count > 0) ||
+                       (passionBase != null && passionBase.Count > 0);
+            }
+        }
+
         public static int CurrentBuffVersion
         {
             get
@@ -65,11 +43,6 @@ namespace LocalMods.ResearchLoops
         {
         }
 
-        /// <summary>
-        /// O(1) accessor. Returns null before a game exists, which every caller must tolerate.
-        /// Note: <c>Verse.Current</c> must be fully qualified — GameComponent defines its own
-        /// instance member named Current, which would otherwise shadow the static class.
-        /// </summary>
         public static GameComponent_ResearchLoops Current
         {
             get
@@ -90,10 +63,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// Completed levels for a loop, keyed by template defName (e.g. "RL_Mining").
-        /// Returns 0 when unknown, so a missing entry and an un-researched loop are the same state.
-        /// </summary>
         public static int GetLevel(string loopName)
         {
             if (string.IsNullOrEmpty(loopName)) return 0;
@@ -102,12 +71,6 @@ namespace LocalMods.ResearchLoops
             return comp.GetCount(loopName);
         }
 
-        /// <summary>
-        /// Raw count lookup, sanitized on read: a counter that is negative or absurd (corrupted
-        /// save, or one written by a future/older build) is clamped instead of being fed to the
-        /// loop math, where NaN or a runaway multiplier could poison every stat on the pawn.
-        /// Returns 0 when absent.
-        /// </summary>
         public int GetCount(string loopName)
         {
             if (string.IsNullOrEmpty(loopName)) return 0;
@@ -116,22 +79,14 @@ namespace LocalMods.ResearchLoops
             return 0;
         }
 
-        /// <summary>Records one more completion of the named loop.</summary>
         public void Increment(string loopName)
         {
             if (string.IsNullOrEmpty(loopName)) return;
             counts[loopName] = LoopMath.SanitizeLevel(GetCount(loopName) + 1);
 
-            // Drop the per-skill cache, then mirror the new totals into the gene's aptitudes and
-            // the buff hediffs so both panels show the change immediately rather than at the next
-            // tick.
             NotifySettingsChanged();
         }
 
-        /// <summary>
-        /// Bonus skill levels this colony has earned for one vanilla skill, or 0. O(1) after the
-        /// first call per level-up; safe to call before a game exists.
-        /// </summary>
         public static int GetSkillBonus(string skillDefName)
         {
             if (string.IsNullOrEmpty(skillDefName)) return 0;
@@ -139,21 +94,25 @@ namespace LocalMods.ResearchLoops
             return comp == null ? 0 : comp.SkillBonusFor(skillDefName);
         }
 
-        /// <summary>
-        /// The skill bonus for one vanilla skill, scaled by the effect multiplier and rounded up. The
-        /// cached per-skill map stores the RAW completed levels; the multiplier is applied here so a
-        /// single line (this method) governs both the gene card and the live bonus. User directive:
-        /// the skill/gene numbers follow the 效果倍率 slider, with ceiling rounding so a low
-        /// multiplier keeps at least +1 instead of erasing the bonus.
-        /// </summary>
         public int SkillBonusFor(string skillDefName)
         {
             if (string.IsNullOrEmpty(skillDefName)) return 0;
+
+            if (!ResearchLoopsConfig.LoopEffectsEnabled) return 0;
             if (skillBonus == null) RebuildSkillBonus();
 
             int value;
-            if (!skillBonus.TryGetValue(skillDefName, out value)) return 0;
-            return LoopSkillPlan.ScaledBonus(value, ResearchLoopsConfig.BonusScale);
+            return skillBonus.TryGetValue(skillDefName, out value) ? value : 0;
+        }
+
+        public bool HasAnySkillBonus
+        {
+            get
+            {
+                if (!ResearchLoopsConfig.LoopEffectsEnabled) return false;
+                if (skillBonus == null) RebuildSkillBonus();
+                return skillBonus.Count > 0;
+            }
         }
 
         private void RebuildSkillBonus()
@@ -162,61 +121,79 @@ namespace LocalMods.ResearchLoops
             foreach (string skill in LoopSkillPlan.Skills(ResearchLoopTemplates.All))
             {
                 int bonus = LoopSkillPlan.Bonus(ResearchLoopTemplates.All, GetCount, skill);
-                if (bonus > 0) skillBonus[skill] = bonus;
+                if (bonus > 0)
+                    skillBonus[skill] = LoopSkillPlan.ScaledBonus(bonus, ResearchLoopsConfig.BonusScale);
             }
         }
 
-        // ─── passion-loop base snapshot (ResearchLoopPassion) ──────────────────────────────
+        public static void ApplyNewPawn(Pawn pawn)
+        {
+            GameComponent_ResearchLoops comp = Current;
+            if (comp == null || pawn == null) return;
+
+            bool supported = LoopEligibility.IsSupported(pawn);
+            bool loopTarget = supported ||
+                              (DangerousTech.SyntheticAscended && LoopEligibility.IsColonyMech(pawn));
+            if (!loopTarget) return;
+
+            if (supported && ModsConfig.BiotechActive) ResearchLoopGene.Ensure(pawn);
+
+            bool buffActive = ResearchLoopBuff.AnyActive() && ResearchLoopsConfig.LoopEffectsEnabled;
+            ResearchLoopBuff.SyncOne(pawn, ResearchLoopBuff.Def, buffActive);
+
+            AscensionBuff.SweepState ascensions = AscensionBuff.BuildSweepState(comp.BuffVersion);
+            AscensionBuff.SyncOne(pawn, ascensions, loopTarget);
+        }
 
         public bool TryGetPassionBase(string key, out int value)
         {
             value = 0;
-            if (passionBase == null) return false;
-            return passionBase.TryGetValue(key, out value);
+
+            string id;
+            if (passionBaseIds != null && passionBaseIds.TryGetValue(key, out id))
+                return ResearchLoopPassion.TryTierOrdinal(id, out value);
+
+            int legacy;
+            if (passionBase != null && passionBase.TryGetValue(key, out legacy))
+            {
+                if (!ResearchLoopPassion.IsValidOrdinal(legacy)) return false;
+                value = legacy;
+                return true;
+            }
+            return false;
         }
 
         public void SetPassionBase(string key, int value)
         {
-            if (passionBase == null) passionBase = new Dictionary<string, int>(System.StringComparer.Ordinal);
-            passionBase[key] = value;
+            if (passionBaseIds == null)
+                passionBaseIds = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            passionBaseIds[key] = ResearchLoopPassion.TierId(value);
+
+            if (passionBase != null) passionBase.Remove(key);
         }
 
         public void ClearPassionBase(string key)
         {
+            if (passionBaseIds != null) passionBaseIds.Remove(key);
             if (passionBase != null) passionBase.Remove(key);
         }
 
-        /// <summary>
-        /// Re-projects every def, gene aptitude and buff from the current counters and settings.
-        /// One entry point for every state change: a completed level, a game (re)load, a new game
-        /// and a settings/preset change all end here, so they cannot drift apart.
-        ///
-        /// The gene pass is part of this on purpose (user directive: 「基因要记得刷新」): the gene
-        /// carries the skill bonuses that the skill panel renders, so a state change that only
-        /// updated the hediff would leave the gene card showing the previous level until the next
-        /// 250-tick sweep. EnsureAll covers pawns that joined since the last sweep, SyncAptitudes
-        /// rewrites the values, and SyncAptitudes dirties every pawn's cached Aptitude when it
-        /// actually changes something.
-        /// </summary>
         public void NotifySettingsChanged()
         {
+            if (!ResearchLoopPassion.VseProbeSettled) ResearchLoopPassion.ResetVseCache();
+
+            DangerousTech.InvalidateResearchedCache();
+
+            AscensionBuff.ResetCapacityCache();
+
             skillBonus = null;
             ResearchLoopProgress.ApplyAll(this);
-            ResearchLoopGene.EnsureAll();
-            ResearchLoopGene.SyncAptitudes(this);
+            bool aptitudeChanged = ResearchLoopGene.SyncAptitudes(this, true);
             BuffVersion++;
-            ResearchLoopBuff.SyncAll();
-            AscensionBuff.SyncAll();
-            ResearchLoopPassion.ApplyAll();
+
+            RunSweep(aptitudeChanged, true);
         }
 
-        /// <summary>
-        /// Sanitizes a just-loaded counter dictionary in place. Scribe gives back whatever the
-        /// file held — including negative or absurd values from a corrupted or hand-edited save —
-        /// and every one of those would be a stat multiplier one level off the rails. The repair
-        /// is logged once per bad key, so the cause is visible in Player.log without spamming
-        /// one line per call site.
-        /// </summary>
         private void SanitizeCounts()
         {
             List<string> badKeys = null;
@@ -250,9 +227,11 @@ namespace LocalMods.ResearchLoops
         {
             base.ExposeData();
             Scribe_Collections.Look(ref counts, "counts", LookMode.Value, LookMode.Value);
+            Scribe_Collections.Look(ref passionBaseIds, "passionBaseIds", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref passionBase, "passionBase", LookMode.Value, LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                geneCleanupDone = false;
                 if (counts == null)
                 {
                     counts = new Dictionary<string, int>();
@@ -262,6 +241,8 @@ namespace LocalMods.ResearchLoops
                     SanitizeCounts();
                 }
                 if (passionBase == null) passionBase = new Dictionary<string, int>();
+                if (passionBaseIds == null)
+                    passionBaseIds = new Dictionary<string, string>(System.StringComparer.Ordinal);
                 NotifySettingsChanged();
             }
         }
@@ -269,29 +250,76 @@ namespace LocalMods.ResearchLoops
         public override void StartedNewGame()
         {
             base.StartedNewGame();
+            geneCleanupDone = false;
             NotifySettingsChanged();
         }
 
         public override void FinalizeInit()
         {
             base.FinalizeInit();
+            geneCleanupDone = false;
             NotifySettingsChanged();
         }
 
-        /// <summary>
-        /// Keeps the 「科技循环」 gene on pawns that joined after the gene pass: new recruits, slaves
-        /// bought later, pawns that arrive by quest — and keeps the loop buff in step with
-        /// eligibility (a pawn taken prisoner must lose it). Once every 250 ticks is plenty for
-        /// both, and each Ensure() is a no-op when the pawn already carries its gear.
-        /// </summary>
         public override void GameComponentTick()
         {
-            if (Find.TickManager == null || Find.TickManager.TicksGame % 250 != 0) return;
-            ResearchLoopGene.EnsureAll();
-            ResearchLoopBuff.SyncAll();
-            AscensionBuff.SyncAll();
-            SyntheticAscension.SyncAll();
-            ResearchLoopPassion.ApplyAll();
+            if (Find.TickManager == null || Find.TickManager.TicksGame % 1000 != 0) return;
+
+            if (DangerousTech.RefreshIfChanged())
+            {
+                NotifySettingsChanged();
+                return;
+            }
+
+            RunSweep(false, true);
+        }
+
+        private void RunSweep(bool dirtyAptitudes, bool includePassion)
+        {
+            GeneDef geneDef = ModsConfig.BiotechActive ? ResearchLoopGene.Def : null;
+            HediffDef buffDef = ResearchLoopBuff.Def;
+
+            bool buffActive = ResearchLoopBuff.AnyActive() && ResearchLoopsConfig.LoopEffectsEnabled;
+            AscensionBuff.SweepState ascensions = AscensionBuff.BuildSweepState(BuffVersion);
+            bool synthetic = DangerousTech.SyntheticAscended;
+            SyntheticAscension.SyncIfChanged(synthetic);
+            int passionLevel = GetCount(ResearchLoopPassion.LoopDefName);
+            bool passionActive = passionLevel > 0 && ResearchLoopsConfig.LoopEffectsEnabled;
+            bool sweepPassion = includePassion && (passionActive || HasPassionBases);
+            bool collapseGenes = !geneCleanupDone;
+
+            ResearchLoopGene.BeginGenePresence(BuffVersion);
+
+            foreach (Pawn pawn in PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive)
+            {
+                if (pawn == null) continue;
+
+                bool supported = LoopEligibility.IsSupported(pawn);
+                bool loopTarget = supported || (synthetic && LoopEligibility.IsColonyMech(pawn));
+                if (!loopTarget)
+                {
+                    if (ResearchLoopBuff.HasAnyLoopHediff(pawn, buffDef, ascensions))
+                    {
+                        ResearchLoopBuff.SyncOne(pawn, buffDef, false);
+                        AscensionBuff.SyncOne(pawn, ascensions, false);
+                    }
+                    continue;
+                }
+
+                if (supported && geneDef != null)
+                {
+                    bool hasGene = ResearchLoopGene.EnsureOne(pawn, geneDef, collapseGenes);
+                    ResearchLoopGene.RecordGenePresence(pawn, geneDef, hasGene);
+                    if (dirtyAptitudes) ResearchLoopGene.DirtyAptitudesOne(pawn);
+                }
+
+                ResearchLoopBuff.SyncOne(pawn, buffDef, buffActive);
+                AscensionBuff.SyncOne(pawn, ascensions, loopTarget);
+                if (sweepPassion && supported)
+                    ResearchLoopPassion.ApplyOne(this, pawn, passionLevel, passionActive);
+            }
+
+            geneCleanupDone = true;
         }
     }
 }

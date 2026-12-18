@@ -2,9 +2,9 @@
 
 ![预览](About/Preview.png)
 
-把《群星》的循环科技搬进环世界。29 项关键科技各成一条可反复研究的循环链，研究完一级原地升下一级，成本与收益一起上涨、效果永久叠加；后期研究台不再闲置。
+把《群星》的循环科技搬进环世界。33 项关键科技各成一条可反复研究的循环链，研究完一级原地升下一级，成本与收益一起上涨、效果永久叠加；后期研究台不再闲置。
 
-- 当前版本：v1.2（2026-11-06）
+- 当前版本：v1.7（2026-12-15）
 - 支持版本：RimWorld 1.6 / 1.7；1.8 / 1.9 / 2.0 为提前占位声明（尚未实测）
 - 前置依赖：[Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077)
 - 创意工坊：https://steamcommunity.com/sharedfiles/filedetails/?id=3830009762
@@ -33,12 +33,12 @@ A：中文和机翻的English
 A：灵能部分要求皇权dlc，机械体要求生物科技dlc，没有也没关系
 
 **Q：包含哪些循环？**  
-A：技能等级，通用劳作速度，物品品质，技能兴趣，远程伤害，近战伤害，承受伤害，护甲值，闪避率，近战命中率，硬直时间，远程后摇，蓄力时间，近战后摇，移动速度，射击失误率，部位血量，疼痛抵抗，流血速度，休息效率，疲劳衰减，娱乐衰减，饥饿衰减，冥想速率，灵能敏感度，灵能熵上限，灵能熵恢复，机械带宽，机械能耗，每个循环跑满165,625点
+A：技能等级，全局工作速度，物品品质，技能兴趣，远程伤害，近战伤害，承伤系数，护甲值，闪避率，近战命中率，抑止系数，远程后摇，远程前摇，近战后摇，移动速度，射击失误率，部位血量，疼痛抵抗，流血速度，疲劳衰减，娱乐衰减，饥饿衰减，冥想速率，灵能敏感度，灵能熵上限，灵能熵恢复，机械带宽，机械能耗，研究速度，学习速度，寿命因子，交易价格，他人好感。常规循环跑满 165,625 点（物品品质、技能兴趣、交易价格、他人好感为短链）
 
 **Q：物种飞升包含什么？**  
 A：群星四大飞升，每完成一个常驻+15心情（前置科技只要求10级，每个1w点）：
 
-- 心胜于物（灵能飞升）：灵能技能不消耗精神力；心灵熵停止累积；告别冥想（配合灵能拓展更佳）
+- 心胜于物（灵能飞升）：施放灵能技能不消耗精神力；心灵熵不再积累；灵能技能瞬发，不再有前摇和后摇；灵能拓展（VPE）技能同样生效
 - 合成进化（机械飞升）：机械师指挥无距离限制；机械体也能吃「循环科技」；身体部位缺损不再影响任何能力，控制机械体不消耗带宽并且机械体不需要充电
 - 血肉苦弱（义体飞升）：不再流血、不再感到疼痛、娱乐／休息／饥饿值不再下降；伤口不留疤痕；护甲值固定为满（现在可以随便穿美美的衣服了）
 - 设计进化（基因飞升）：全部身体能力 +100%；伤口自愈速度 ×50；免疫速度 ×50；远程必定命中（机枪、榴弹等强制散布武器除外）
@@ -50,7 +50,7 @@ A：YES
 A：约为零，加载耗时小于5ms
 
 **Q：兼容性？**  
-A：尝试了ve全家桶，1k+mod，鼠猫米螈龙娘沃芬雪豹，目前一切良好
+A：尝试了ve全家桶，1k+mod，鼠猫米螈龙娘沃芬雪豹，目前一切良好。与「无尽成长」（EndlessGrowth，工坊 2894401734）已兼容，可同时启用：本模组的「技能等级最高 20 级」开关依然有效。
 
 **Q：强度如何？**  
 A：五只跑满承伤系数和灵能飞升的鼠鼠拿dps20左右的武器借过了*10倍率的精英化袭击的闪毁全家桶：）
@@ -92,12 +92,12 @@ A: Chinese, and machine-translated English.
 A: The psychic side wants Royalty, the mechanoid side wants Biotech — run without them and nothing breaks.
 
 **Q: Which loops?**  
-A: skill level, general labor speed, item quality, skill passion, ranged damage, melee damage, damage taken, armor, evasion, melee hit chance, stagger duration, ranged cooldown, aiming time, melee cooldown, move speed, miss chance, body-part HP, pain resistance, bleed rate, rest effectiveness, rest drain, joy drain, hunger drain, meditation rate, psychic sensitivity, psychic entropy maximum, psychic entropy recovery, mechbandwidth, mech energy usage — every loop tops out at 165,625 points.
+A: skill level, global work speed, item quality, skill passion, ranged damage, melee damage, damage taken, armor, evasion, melee hit chance, stagger duration, ranged cooldown, aiming time, melee cooldown, move speed, miss chance, body-part HP, pain resistance, bleed rate, rest drain, joy drain, hunger drain, meditation rate, psychic sensitivity, psychic entropy maximum, psychic entropy recovery, mech bandwidth, mech energy usage, research speed, learning speed, lifespan factor, trade price, opinion — standard loops top out at 165,625 points (item quality, skill passion, trade price and opinion are short chains).
 
 **Q: What do the species ascensions give?**  
 A: Stellaris' four ascensions. Each one you finish is a permanent +15 mood (the prerequisite loops only ask for level 10, and each ascension costs 10k points):
 
-- **Mind Over Matter (psychic):** psycasts stop costing psyfocus; mental entropy stops climbing; say goodbye to meditating (even better alongside a psychic-expansion mod).
+- **Mind Over Matter (psychic):** psycasts stop costing psyfocus; mental entropy stops climbing; psycasts are instant, with no warmup or cooldown (Vanilla Psycasts Expanded abilities included).
 - **Synthetic Evolution (mechanoid):** mechanitors command at any range; mechs can feed on Research Loops too; missing body parts no longer degrade any capability; controlling a mech costs no bandwidth and mechs never need charging.
 - **The Flesh Is Weak (cybernetic):** no bleeding, no pain, and joy / rest / food never tick down; wounds leave no scars; armor is pinned at max — you can finally dress your colonists in whatever looks good.
 - **Design Evolution (genetic):** every physical capacity +100%; natural healing ×50; immune response ×50; ranged shots always hit (forced-spread weapons like machine guns and grenades excluded).
@@ -109,7 +109,7 @@ A: YES.
 A: Essentially zero, under 5 ms of load time.
 
 **Q: Compatibility?**  
-A: Tried the full VE suite, a 1,000+ mod list, and the rat / cat / newt / dragon-girl / wolfen / snow-leopard races on top of it — all fine so far.
+A: Tried the full VE suite, a 1,000+ mod list, and the rat / cat / newt / dragon-girl / wolfen / snow-leopard races on top of it — all fine so far. Compatible with Endless Growth (workshop 2894401734): its infinite leveling keeps working, and our "cap maximum skill level at 20" option still applies.
 
 **Q: How strong is it?**  
 A: Five rat-folk with damage taken maxed and Psychic Ascension up, carrying ~20 DPS weapons, strolled straight through the entire Glitterworld Annihilator package at a ×10 elite raid multiplier. :)
@@ -131,6 +131,37 @@ Criticism welcome — your feedback is the best fuel I have. :)
 I said: it's launched. Launched, it is.
 
 ---
+
+## 更新日志（v1.7）
+
+- 加入飞升和循环科技的效果开关（https://steamcommunity.com/id/jiayu233，https://steamcommunity.com/id/BrynhilderDN）
+- 加强了工作速度，现在为全局工作速度（https://steamcommunity.com/profiles/76561199182205804）
+- 修复了闪退 bug（https://steamcommunity.com/profiles/76561198305488203）
+- 调整了排版
+- 新增五条循环链：研究速度、学习速度、寿命因子、交易价格、他人好感
+- 新增三个需求开关：血肉苦弱飞升后可分别保留睡眠、娱乐、饮食需求
+- 性能优化
+
+## 更新日志（v1.6）
+
+- 现在「最高等级限制为 20 级」选项可以和 Endless Growth（无尽成长）一起生效了，不用再二选一。（料青山见我应如是）
+- 修复与 VSE（Vanilla Skills Expanded）同时启用时的崩溃
+
+## 更新日志（v1.5）
+
+- 添加了紧凑 UI 的选项，研究页一屏就能看全，不用再拖横向滚动条。（油鸡位）
+- 添加了将最高等级设为 20 级的选项。（linxvzero）
+- 加强了双火，现在双火的学习和遗忘速度和该档位自身的数值一致了。（芸霓）
+
+## 更新日志（v1.4）
+
+- 加强灵能飞升，现在灵飞让灵能技能无冷却，且技能无前摇。（infinite）
+- 修复与 Research Queue 的兼容，现在可以正常使用队列和自动研究了。（DD人）
+- 由于三火会导致学习速度减少，现在最高为双火。（脑残心free）
+
+## 更新日志（v1.3）
+
+- 进一步优化性能，修复重复调用问题，性能开销从 1% 降到 0.1%。（洛柠Naloveyuki）
 
 ## 更新日志（v1.2）
 
@@ -162,10 +193,10 @@ I said: it's launched. Launched, it is.
 
 ## 下载与安装
 
-只想玩的玩家不需要编译，仓库里已经带着两个编译好的 dll：根目录 `Assemblies/` 是 1.6 版，
-`1.7/Assemblies/` 是 1.7 版，由 `LoadFolders.xml` 按游戏版本挑选。
+只想玩的玩家不需要编译，仓库里已经带着编译好的 dll：根目录 `Assemblies/` 是 1.6 版，
+`1.7/Assemblies/` 是 1.7 版，`1.6/Assemblies/` 是 1.6 的兼容补丁，由 `LoadFolders.xml` 按游戏版本挑选。
 
-1. 下载 [Releases](../../releases) 里的 `ResearchLoops_v1.2.zip`，或直接在创意工坊订阅
+1. 下载 [Releases](../../releases) 里的 `ResearchLoops_v1.7.zip`，或直接在创意工坊订阅
 2. 解压得到 `ResearchLoops` 文件夹，放进 `<游戏目录>\Mods\`
 3. 在启动器里启用，排在 **Harmony** 之后
 4. 游戏内研究出「多元分析仪」，研究面板会多出「循环科技」这一页
@@ -184,7 +215,8 @@ powershell -ExecutionPolicy Bypass -File 'Source\build.ps1'
 脚本用 .NET SDK 自带的 Roslyn 编译器，会自动识别游戏版本：1.6 读 `RimWorldWin64_Data\Managed`，
 1.7（Waylith / .NET 10）读游戏根目录的完整运行时程序集。Harmony 的 `0Harmony.dll` 从工坊物品
 2009463077 按版本目录探测；`-GameRoot`、`-HarmonyDll`、`-RimWorldVersion` 都可手动覆盖。
-产物写入 `Assemblies\ResearchLoops.dll`，编译日志写在仓库根目录的 `build_errors.log`。
+产物按版本写入 `1.7\Assemblies\ResearchLoops.dll`（1.7）或 `Assemblies\ResearchLoops.dll`（1.6），
+编译日志写在仓库根目录的 `build_errors.log`。
 
 **双版本发布结构**：根目录 `Assemblies/` 放 1.6 版 dll，`1.7/Assemblies/` 放 1.7 版 dll，
 `LoadFolders.xml` 声明各版本加载哪些目录。游戏按相对路径去重，同名 dll 只加载一个、版本目录优先。

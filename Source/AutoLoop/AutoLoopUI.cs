@@ -1,3 +1,5 @@
+// 自动循环界面。
+
 using System;
 using UnityEngine;
 using RimWorld;
@@ -6,53 +8,28 @@ using Verse.Sound;
 
 namespace LocalMods.ResearchLoops
 {
-    /// <summary>
-    /// UI surface for the standalone 自动循环 (auto-loop) feature.
-    ///
-    /// Three entry points, all called from AutoLoopPatches.cs:
-    ///   - DrawAutoLoopButton : the toggle button injected into the research panel, just ABOVE the
-    ///     vanilla 开始研究 / 停止研究 button (in the gap between the project description and the
-    ///     start button, so it never collides with the vanilla button or the "Active Project" header).
-    ///   - ShowLevelToast     : a small, non-blocking white corner toast when one level of an
-    ///     auto-looping chain completes. Replaces the vanilla per-level completion dialog.
-    ///   - ShowChainComplete  : a fullscreen blocking prompt, raised only when the chain reaches its
-    ///     final level.
-    ///
-    /// Merged into Source/ and compiled into ResearchLoops.dll. The code is written against the
-    /// verified RimWorld 1.6 API (decompiled Assembly-CSharp). Mod.cs's PatchAll() pulls in the
-    /// [HarmonyPatch] classes in AutoLoopPatches.cs automatically; this file holds the UI surface they
-    /// call. See AutoLoop/README.md for design notes.
-    /// </summary>
     public static class AutoLoopUI
     {
-        // User asked for "左上角或右上角" — either is acceptable; defaulting to top-right.
         private enum Corner { TopLeft, TopRight }
         private static readonly Corner ToastCorner = Corner.TopRight;
 
         private const float ToastWidth = 360f;
         private const float ToastHeight = 40f;
         private const float ToastMargin = 24f;
-        private const float ToastYOffset = 96f;   // clear of the top status bar
-        private const float ToastSeconds = 2.5f;   // auto-dismiss duration
+        private const float ToastYOffset = 96f;
+        private const float ToastSeconds = 2.5f;
 
-        /// <summary>
-        /// Draws the 自动循环 toggle button in the research panel. Placed in the gap between the
-        /// selected project's description and the vanilla start/stop button, so it never collides
-        /// with the vanilla button or the "Active Project" progress header below it. Shown only for
-        /// loop defs whose chain is not finished (a finished chain has nothing left to loop).
-        /// </summary>
         public static void DrawAutoLoopButton(Rect startButRect, ResearchProjectDef selectedProject)
         {
             if (selectedProject == null) return;
             ResearchLoopTemplate template = ResearchLoopProgress.TemplateOf(selectedProject);
-            if (template == null) return;                              // not one of our loops
+            if (template == null) return;
 
             int completed = GameComponent_ResearchLoops.GetLevel(template.defName);
-            if (ResearchLoopPlan.ChainComplete(template, completed)) return;  // chain done: nothing to loop
+            if (ResearchLoopPlan.ChainComplete(template, completed)) return;
 
             bool on = AutoLoopState.IsEnabled(template.defName);
 
-            // Sit above the start button (40px up, 34px tall) — inside the description/button gap.
             Rect butRect = new Rect(startButRect.x, startButRect.y - 40f, startButRect.width, 34f);
             string label = on
                 ? Localization.T("自动循环：开", "Auto-loop: on")
@@ -66,7 +43,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>Opens the level-up corner toast. Any prior toast is replaced so they never stack.</summary>
         public static void ShowLevelToast(ResearchLoopTemplate template, int level)
         {
             if (template == null) return;
@@ -74,7 +50,6 @@ namespace LocalMods.ResearchLoops
             Find.WindowStack.Add(new AutoLoopToastWindow(template, level));
         }
 
-        /// <summary>Opens the fullscreen "chain complete" prompt.</summary>
         public static void ShowChainComplete(ResearchLoopTemplate template, int level)
         {
             if (template == null) return;
@@ -94,11 +69,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// Small, non-blocking corner toast for a single level completion. No background, no shadow,
-        /// never steals focus or input — research keeps auto-progressing underneath. Self-dismisses
-        /// after ToastSeconds via WindowUpdate.
-        /// </summary>
         private class AutoLoopToastWindow : Window
         {
             private readonly ResearchLoopTemplate template;
@@ -122,12 +92,11 @@ namespace LocalMods.ResearchLoops
                 absorbInputAroundWindow = false;
                 soundAppear = null;
                 soundClose = null;
-                onlyOneOfTypeAllowed = true;  // CloseExistingToasts already enforces this; belt-and-suspenders
+                onlyOneOfTypeAllowed = true;
             }
 
             public override Vector2 InitialSize => new Vector2(ToastWidth, ToastHeight);
 
-            // Small margin so the contracted inner rect still has room for the label.
             protected override float Margin => 4f;
 
             protected override void SetInitialSizeAndPosition()
@@ -167,11 +136,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// Fullscreen blocking prompt shown only when an auto-looped chain reaches its final level.
-        /// WindowLayer.Super puts it above the research panel; the modal blocks input until the
-        /// player dismisses it (button or Esc).
-        /// </summary>
         private class AutoLoopCompleteWindow : Window
         {
             private readonly ResearchLoopTemplate template;
@@ -186,18 +150,18 @@ namespace LocalMods.ResearchLoops
                 doWindowBackground = false;
                 drawShadow = false;
                 closeOnClickedOutside = false;
-                closeOnCancel = true;          // Esc dismisses
-                forcePause = false;            // game keeps running underneath; the modal just blocks input
+                closeOnCancel = true;
+                forcePause = false;
                 preventCameraMotion = true;
                 focusWhenOpened = true;
-                absorbInputAroundWindow = true; // block input outside the window (whole screen anyway)
+                absorbInputAroundWindow = true;
                 soundAppear = null;
                 onlyOneOfTypeAllowed = true;
             }
 
             public override Vector2 InitialSize => new Vector2(UI.screenWidth, UI.screenHeight);
 
-            protected override float Margin => 0f;  // let the dim backdrop cover the full screen
+            protected override float Margin => 0f;
 
             protected override void SetInitialSizeAndPosition()
             {
@@ -210,7 +174,6 @@ namespace LocalMods.ResearchLoops
                 GameFont prevFont = Text.Font;
                 TextAnchor prevAnchor = Text.Anchor;
 
-                // Dim the whole screen behind the card.
                 GUI.color = new Color(0.04f, 0.04f, 0.04f, 0.72f);
                 GUI.DrawTexture(inRect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true);
                 GUI.color = Color.white;

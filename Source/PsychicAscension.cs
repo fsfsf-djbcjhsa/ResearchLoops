@@ -1,55 +1,19 @@
+// 心胜于物飞升。
+
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using Verse;
+using Verse.AI;
 
 namespace LocalMods.ResearchLoops
 {
-    /// <summary>
-    /// 心胜于物 (mind over matter) — the psychic ascension dangerous tech (user directive,
-    /// 2026-10-22): once researched, the colony's psykers stop paying for their powers.
-    ///   - casting no longer costs psyfocus,
-    ///   - casting no longer adds psychic entropy,
-    ///   - the psyfocus band no longer gates which psycast level may be cast.
-    ///
-    /// The ENTROPY half is NOT patched here. It rides the buff hediff instead: Hediff_ResearchLoop
-    /// puts StatDefOf.PsychicEntropyGain at ×0 on every eligible pawn, and every entropy source in
-    /// vanilla multiplies by that stat (Pawn_PsychicEntropyTracker.TryAddEntropy does
-    /// <c>value * pawn.GetStatValue(PsychicEntropyGain)</c>), so one statFactor covers psycasts,
-    /// entropy links, rituals and anything a mod adds later.
-    ///
-    /// Psyfocus has NO stat, so it needs patches — and they are all PAWN-scoped (LoopEligibility:
-    /// free colonists and slaves only) rather than def-level on purpose. Zeroing
-    /// AbilityDef.PsyfocusCost would be one line, but it would also make every ENEMY psycast free,
-    /// which is a balance change nobody asked for.
-    ///
-    ///   CurrentPsyfocus      -> 1   the tracker reports a full battery. This is what makes
-    ///                              vanilla's own affordability checks pass (Psycast.CanCast,
-    ///                              Psycast.GizmoDisabled, Verb_CastPsycast.ValidateTarget,
-    ///                              CompAbilityEffect_StopMentalState) without patching any of them.
-    ///   FinalPsyfocusCost    -> 0   the number actually charged, so queued psycasts never stack
-    ///                              past the bar and comp-overridden costs (Word of Trust / Calm)
-    ///                              are free too.
-    ///   OffsetPsyfocusDirectly      the charge itself is dropped: the pawn's real psyfocus never
-    ///                              moves, whatever path asked for it.
-    ///   TryAddEntropy               entropy gain is refused (returns true, so the cast proceeds).
-    ///   WouldOverflowEntropy -> false  a pawn that is ALREADY overloaded may still cast.
-    ///   MaxAbilityLevel      -> 6   the psyfocus-band gate disappears (psycast levels top out at 6).
-    ///
-    /// Every patch is a no-op until the tech is researched and is wrapped in try/catch: a patch
-    /// that throws inside a psycast check every tick would be far worse than a missing bonus.
-    /// Harmony arguments are bound by POSITION (__0) rather than by name so a game update that
-    /// renames a parameter cannot make PatchAll throw at startup.
-    /// </summary>
     public static class PsychicAscension
     {
-        /// <summary>Highest psycast level in vanilla (psyfocus bands map to 2/4/6).</summary>
         private const int MaxVanillaPsycastLevel = 6;
 
-        /// <summary>
-        /// True when this pawn's abilities are free: the tech is researched AND the pawn is one
-        /// this mod may affect (free colonist or slave — not prisoners, guests, enemies or mechs).
-        /// </summary>
         public static bool ActiveFor(Pawn pawn)
         {
             if (pawn == null) return false;
@@ -62,14 +26,17 @@ namespace LocalMods.ResearchLoops
             Log.ErrorOnce("[ResearchLoops] psychic ascension " + what + " patch failed: " + ex, key);
         }
 
-        // ───────────────────────────── psyfocus ─────────────────────────────
+        private static bool ZeroTimingsFor(Ability ability)
+        {
+            return ability != null && ability.def != null && ability.def.IsPsycast &&
+                   ActiveFor(ability.pawn);
+        }
 
-        /// <summary>
-        /// The tracker always reports a full psyfocus bar for an ascended pawn. Every vanilla
-        /// affordability check compares a cost against this number, so one lie removes them all —
-        /// and since nothing ever drains the real value (see Patch_OffsetPsyfocus), the two can
-        /// only disagree by the slow passive fall, which is what makes meditation unnecessary.
-        /// </summary>
+        private static bool ZeroTimingsFor(Verb verb)
+        {
+            return verb is Verb_CastPsycast && ActiveFor(verb.CasterPawn);
+        }
+
         [HarmonyPatch(typeof(Pawn_PsychicEntropyTracker), nameof(Pawn_PsychicEntropyTracker.CurrentPsyfocus),
             MethodType.Getter)]
         public static class Patch_CurrentPsyfocus
@@ -88,7 +55,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>The amount actually charged for a cast — zero for an ascended caster.</summary>
         [HarmonyPatch(typeof(Ability), nameof(Ability.FinalPsyfocusCost))]
         public static class Patch_FinalPsyfocusCost
         {
@@ -106,11 +72,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// Drops the charge itself. Vanilla spends psyfocus through this one method, and its
-        /// positive uses (drugs, weapon traits, caravan events) must keep working, so only
-        /// negative offsets are swallowed.
-        /// </summary>
         [HarmonyPatch(typeof(Pawn_PsychicEntropyTracker), nameof(Pawn_PsychicEntropyTracker.OffsetPsyfocusDirectly))]
         public static class Patch_OffsetPsyfocus
         {
@@ -129,13 +90,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        // ───────────────────────────── entropy ─────────────────────────────
-
-        /// <summary>
-        /// Refuses entropy gain for an ascended pawn. Returning true means "accepted" — the caller
-        /// (Psycast.Activate) only uses the result to decide whether the cast may proceed.
-        /// Negative values (entropy relief) are left alone.
-        /// </summary>
         [HarmonyPatch(typeof(Pawn_PsychicEntropyTracker), nameof(Pawn_PsychicEntropyTracker.TryAddEntropy))]
         public static class Patch_TryAddEntropy
         {
@@ -156,11 +110,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// A pawn that entered the ascension while already overloaded must not be locked out: with
-        /// the entropy stat at ×0 nothing can overflow, but the CURRENT value can still sit above
-        /// the cap until it dissipates.
-        /// </summary>
         [HarmonyPatch(typeof(Pawn_PsychicEntropyTracker), nameof(Pawn_PsychicEntropyTracker.WouldOverflowEntropy))]
         public static class Patch_WouldOverflowEntropy
         {
@@ -180,11 +129,6 @@ namespace LocalMods.ResearchLoops
             }
         }
 
-        /// <summary>
-        /// The psyfocus-band gate: vanilla refuses a level-N psycast unless the caster's psyfocus
-        /// band is high enough (bands allow 2 / 4 / 6). Psyfocus is no longer a resource, so the
-        /// whole range is always available.
-        /// </summary>
         [HarmonyPatch(typeof(Pawn_PsychicEntropyTracker), nameof(Pawn_PsychicEntropyTracker.MaxAbilityLevel),
             MethodType.Getter)]
         public static class Patch_MaxAbilityLevel
@@ -200,6 +144,222 @@ namespace LocalMods.ResearchLoops
                 {
                     ReportOnce("MaxAbilityLevel", ex, 731006);
                 }
+            }
+        }
+
+        [HarmonyPatch(typeof(Ability), nameof(Ability.StartCooldown))]
+        public static class Patch_StartCooldown
+        {
+            public static void Prefix(Ability __instance, ref int __0)
+            {
+                try
+                {
+                    if (__0 <= 0) return;
+                    if (ZeroTimingsFor(__instance)) __0 = 0;
+                }
+                catch (Exception ex)
+                {
+                    ReportOnce("StartCooldown", ex, 731007);
+                }
+            }
+
+            public static void Postfix(Ability __instance)
+            {
+                try
+                {
+                    if (ZeroTimingsFor(__instance)) __instance.ResetCooldown();
+                }
+                catch (Exception ex)
+                {
+                    ReportOnce("StartCooldown reset", ex, 731008);
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(Verb), nameof(Verb.WarmupTime), MethodType.Getter)]
+        public static class Patch_WarmupTime
+        {
+            public static void Postfix(Verb __instance, ref float __result)
+            {
+                try
+                {
+                    if (__result <= 0f) return;
+                    if (!ZeroTimingsFor(__instance)) return;
+                    __result = 0f;
+                }
+                catch (Exception ex)
+                {
+                    ReportOnce("WarmupTime", ex, 731009);
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(Verb), nameof(Verb.WarmupProgress), MethodType.Getter)]
+        public static class Patch_WarmupProgress
+        {
+            public static void Postfix(Verb __instance, ref float __result)
+            {
+                try
+                {
+                    if (!ZeroTimingsFor(__instance)) return;
+                    if (__instance.WarmupTime > 0f) return;
+                    __result = 1f;
+                }
+                catch (Exception ex)
+                {
+                    ReportOnce("WarmupProgress", ex, 731010);
+                }
+            }
+        }
+
+        [HarmonyPatch]
+        public static class Patch_StanceWarmupTicks
+        {
+            public static MethodBase TargetMethod()
+            {
+                return AccessTools.Constructor(typeof(Stance_Warmup),
+                    new[] { typeof(int), typeof(LocalTargetInfo), typeof(Verb) });
+            }
+
+            public static void Prefix(ref int __0, Verb __2)
+            {
+                try
+                {
+                    if (__0 <= 0) return;
+                    if (!ZeroTimingsFor(__2)) return;
+                    __0 = 0;
+                }
+                catch (Exception ex)
+                {
+                    ReportOnce("Stance_Warmup ticks", ex, 731011);
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(JobDriver_CastAbilityWorld), "MakeNewToils")]
+        public static class Patch_WorldCastToils
+        {
+            public static IEnumerable<Toil> Postfix(IEnumerable<Toil> __result,
+                JobDriver_CastAbilityWorld __instance)
+            {
+                try
+                {
+                    Ability ability = __instance.job != null ? __instance.job.ability : null;
+                    if (!ZeroTimingsFor(ability)) return __result;
+                    return InstantCast(__instance.job);
+                }
+                catch (Exception ex)
+                {
+                    ReportOnce("world cast toils", ex, 731015);
+                    return __result;
+                }
+            }
+
+            private static IEnumerable<Toil> InstantCast(Job job)
+            {
+                yield return Toils_General.Do(() =>
+                {
+                    try
+                    {
+                        Ability ability = job.ability;
+                        if (ability != null) ability.Activate(job.globalTarget);
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportOnce("world cast", ex, 731016);
+                    }
+                });
+            }
+        }
+
+        private const string VpeAbilityType = "VEF.Abilities.Ability";
+        private const string VpeDefPrefix = "VPE_";
+
+        private static FieldInfo vpePawnField;
+        private static FieldInfo vpeDefField;
+        private static FieldInfo vpeCooldownField;
+
+        public static void ApplyVpeCompat(Harmony harmony)
+        {
+            try
+            {
+                Type type = FindLoadedType(VpeAbilityType);
+                if (type == null) return;
+
+                vpePawnField = type.GetField("pawn", BindingFlags.Instance | BindingFlags.Public);
+                vpeDefField = type.GetField("def", BindingFlags.Instance | BindingFlags.Public);
+                vpeCooldownField = type.GetField("cooldown", BindingFlags.Instance | BindingFlags.Public);
+                if (vpePawnField == null || vpeDefField == null) return;
+
+                MethodInfo cooldown = type.GetMethod("GetCooldownForPawn",
+                    BindingFlags.Instance | BindingFlags.Public);
+                MethodInfo castTime = type.GetMethod("GetCastTimeForPawn",
+                    BindingFlags.Instance | BindingFlags.Public);
+
+                if (cooldown != null)
+                    harmony.Patch(cooldown, postfix: new HarmonyMethod(StaticMethod(nameof(VpeCooldownPostfix))));
+                if (castTime != null)
+                    harmony.Patch(castTime, postfix: new HarmonyMethod(StaticMethod(nameof(VpeCastTimePostfix))));
+            }
+            catch (Exception ex)
+            {
+                ReportOnce("VPE compat", ex, 731012);
+            }
+        }
+
+        private static Type FindLoadedType(string fullName)
+        {
+            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            for (int i = 0; i < assemblies.Length; i++)
+            {
+                Type found = assemblies[i].GetType(fullName, false);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static MethodInfo StaticMethod(string name)
+        {
+            return typeof(PsychicAscension).GetMethod(name,
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        }
+
+        private static bool VpeZeroFor(object ability)
+        {
+            Pawn pawn = vpePawnField.GetValue(ability) as Pawn;
+            if (!ActiveFor(pawn)) return false;
+
+            Def def = vpeDefField.GetValue(ability) as Def;
+            return def != null && !string.IsNullOrEmpty(def.defName) &&
+                   def.defName.StartsWith(VpeDefPrefix, StringComparison.Ordinal);
+        }
+
+        private static void VpeCooldownPostfix(object __instance, ref int __result)
+        {
+            try
+            {
+                if (!VpeZeroFor(__instance)) return;
+                __result = 0;
+
+                if (vpeCooldownField != null)
+                    vpeCooldownField.SetValue(__instance, Find.TickManager.TicksGame);
+            }
+            catch (Exception ex)
+            {
+                ReportOnce("VPE cooldown", ex, 731013);
+            }
+        }
+
+        private static void VpeCastTimePostfix(object __instance, ref int __result)
+        {
+            try
+            {
+                if (!VpeZeroFor(__instance)) return;
+                __result = 0;
+            }
+            catch (Exception ex)
+            {
+                ReportOnce("VPE cast time", ex, 731014);
             }
         }
     }

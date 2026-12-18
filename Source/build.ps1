@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$GameRoot = 'D:\SteamLibrary\steamapps\common\RimWorld',
     [string]$HarmonyDll = '',
     [string]$RimWorldVersion = ''
@@ -98,15 +98,40 @@ $sdkVersion = (& $dotnet --version).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Cannot locate .NET SDK.' }
 $compiler = Join-Path (Split-Path $dotnet) "sdk\$sdkVersion\Roslyn\bincore\csc.dll"
 
-$outputDirectory = Join-Path $modRoot 'Assemblies'
+# 1.6 -> root Assemblies/ (the slot LoadFolders.xml hands to 1.6), 1.7 -> 1.7/Assemblies/.
+# Writing every build into the root slot would put a net10 assembly where Mono reads it, which
+# is exactly how a 1.6 install dies on startup. The layout is detected above, so no extra flag.
+$outSubDir = if ($is17) { '1.7\Assemblies' } else { 'Assemblies' }
+$outputDirectory = Join-Path $modRoot $outSubDir
 New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
 
-$sources = @(Get-ChildItem -Path $PSScriptRoot -Filter '*.cs' -Recurse -File | ForEach-Object { $_.FullName })
+$outputDll = Join-Path $outputDirectory 'ResearchLoops.dll'
+
+# A running game holds its own copy, but a stale lock (or a second build while the mod is
+# loaded) used to surface as an opaque csc error. Fail with the actual reason instead.
+if (Test-Path -LiteralPath $outputDll) {
+    try {
+        $probe = [System.IO.File]::Open($outputDll, [System.IO.FileMode]::Open,
+            [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $probe.Dispose()
+    }
+    catch {
+        throw "Cannot write $outputDll - the file is locked. Close RimWorld (and any tool holding the dll), then rebuild."
+    }
+}
+
+# IDE 生成文件（.ideout / obj / bin）不是 mod 源码：RimWorld.IDE.props 把 IDE 输出重定向到
+# Source/.ideout，里面那堆 *.AssemblyAttributes.cs 会带 assembly 级 TargetFrameworkAttribute，
+# 混进来就是 CS0579「特性重复」。真实编译只吃手写的 .cs。
+$sources = @(Get-ChildItem -Path $PSScriptRoot -Filter '*.cs' -Recurse -File |
+    Where-Object { $_.FullName -notmatch '\\(\.ideout|obj|bin)\\' } |
+    ForEach-Object { $_.FullName })
 if ($sources.Count -eq 0) { throw "No .cs sources found under $PSScriptRoot" }
 
 $compilerArgs = @(
     '/nologo', '/target:library', '/optimize+', '/nostdlib+', '/langversion:7.3',
-    "/out:$outputDirectory\ResearchLoops.dll"
+    '/codepage:65001',
+    "/out:$outputDll"
 )
 foreach ($name in $referenceNames) {
     $compilerArgs += "/reference:$(Join-Path $managed $name)"
@@ -117,4 +142,4 @@ $compilerArgs += $sources
 & $dotnet $compiler @compilerArgs 2>&1 | ForEach-Object { $_.ToString() } | Out-File -FilePath (Join-Path $modRoot 'build_errors.log') -Encoding UTF8
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed: $LASTEXITCODE — see $(Join-Path $modRoot 'build_errors.log')" }
 
-Write-Output "Built $outputDirectory\ResearchLoops.dll ($($sources.Count) source files)"
+Write-Output "Built $outputDll ($($sources.Count) source files, RimWorld $RimWorldVersion)"

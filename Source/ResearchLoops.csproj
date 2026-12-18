@@ -1,0 +1,9 @@
+<!-- 外挂模块：ResearchLoops（独立目录）。不引用 GrayWind/StellarisUI（保持可单独编译/发布）。仅 IDE 用；真实编译走 build.ps1。 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ResearchLoops</AssemblyName>
+    <RootNamespace>ResearchLoops</RootNamespace>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+</Project>
